@@ -26,7 +26,7 @@ if(widget){
   for(const [name,value]of Object.entries({bg:colors.page,surface:colors.panel,raised:colors.raised||colors.panel,text:colors.text,muted:colors.muted,accent:colors.accent,emphasis:colors.accent,warm:colors.accent,'button-text':colors.page,border:colors.line}))target.style.setProperty('--dyws-'+name,value);
   target.style.setProperty('--dyws-font',`${17*p.size}px/${p.leading} ${getComputedStyle(target).getPropertyValue('--sdou-a11y-font')}`);
  });
- await import('./accessibility/components/preferences-center/index.js');
+ await import('./accessibility/components/preferences-center/index.js?v=sdou20261111-settings');
  await contentReady;
  await Promise.all([...widget.shadowRoot.querySelectorAll('link[rel=stylesheet]')].map(link=>link.sheet?Promise.resolve():new Promise(resolve=>{link.addEventListener('load',resolve,{once:true});link.addEventListener('error',resolve,{once:true});})));
  target.dataset.dywsPreferencesReady='true';window.dywsCustomerStartup?.ready('theme');
