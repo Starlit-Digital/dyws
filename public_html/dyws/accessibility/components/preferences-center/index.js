@@ -6,7 +6,7 @@ import {
   motion,
   focus,
   preview,
-} from "../../shared/base.js?v=sdou20261029b";
+} from "../../shared/base.js?v=sdou20261111-settings";
 class PreferencesCenter extends A11yComponent {
   static styles = new URL(
     "./component.css?v=sdou20261029b",
@@ -15,7 +15,7 @@ class PreferencesCenter extends A11yComponent {
   render() {
     this.resetAll = true;
     this.mount(
-      "Your reading space",
+      "Accessibility Settings",
       "Make the page feel comfortable. Every setting is optional and stays on your device.",
       group("Appearance", appearance(), true) +
         group("Text and spacing", typography()) +

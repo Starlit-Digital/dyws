@@ -179,8 +179,8 @@ export class A11yComponent extends HTMLElement {
     this.shadowRoot.innerHTML =
       links +
       (dialog
-        ? `<button type="button" class="button launcher" aria-haspopup="dialog" aria-controls="preferences" aria-expanded="false" data-open>${icons.gear}<span>${launcher}</span></button><dialog id="preferences" aria-labelledby="component-title" aria-describedby="component-description"><header class="dialog-head"><div><span class="kicker">Starlit / Your reading space</span><h2 id="component-title" tabindex="-1" class="dialog-title">${title}</h2><p id="component-description">${description}</p></div><button type="button" class="button icon secondary" data-close aria-label="Close ${escape(title.toLowerCase())}">${icons.close}</button></header><div class="panel-body">${content}</div>${footer}</dialog>`
-        : `<section class="panel" aria-labelledby="component-title"><header class="panel-head"><span class="kicker">Starlit / Your reading space</span><h2 id="component-title">${title}</h2><p id="component-description">${description}</p></header><div class="panel-body">${content}</div>${footer}</section>`);
+        ? `<button type="button" class="button launcher" aria-haspopup="dialog" aria-controls="preferences" aria-expanded="false" data-open>${icons.gear}<span>${launcher}</span></button><dialog id="preferences" aria-labelledby="component-title" aria-describedby="component-description"><header class="dialog-head"><div><h2 id="component-title" tabindex="-1" class="dialog-title">${title}</h2><p id="component-description">${description}</p></div><button type="button" class="button icon secondary" data-close aria-label="Close ${escape(title.toLowerCase())}">${icons.close}</button></header><div class="panel-body">${content}</div>${footer}</dialog>`
+        : `<section class="panel" aria-labelledby="component-title"><header class="panel-head"><h2 id="component-title">${title}</h2><p id="component-description">${description}</p></header><div class="panel-body">${content}</div>${footer}</section>`);
   }
   bind() {
     this.listener = () => this.sync();
