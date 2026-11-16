@@ -28,3 +28,7 @@ __pycache__/
 *.pyc
 
 /public_html/platform/settings.js
+
+# Separately installed private Pro AI connector
+/plugins/ai-connect/
+/public_html/plugins/ai-connect/

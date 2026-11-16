@@ -14,6 +14,7 @@ for name in tracked:
  if not name:continue
  if name.startswith(('public_html/','modules/dyws/php/','modules/dyws/realtime/','server/','plugins/','examples/','docs/','services/nominatim/','firmware/order-printer/')) or name in ['README.md','INSTALL.md','LICENSE','VERSION','CHANGELOG.md','composer.json','composer.lock','package.json']:
   if name=='public_html/api/bootstrap-path.php' or pathlib.Path(name).suffix in ['.sqlite','.db'] or '/node_modules/' in name:raise SystemExit('Refusing private/runtime file: '+name)
+  if name.startswith(('plugins/ai-connect/','public_html/plugins/ai-connect/')):raise SystemExit('Private AI Connect plugin must not be tracked in the kit: '+name)
   if name.startswith(('plugins/stripe/','public_html/plugins/stripe/')) or name in ['server/StripeSettings.php','server/StripePayments.php','modules/dyws/php/StripeSettings.php','modules/dyws/php/StripePayments.php','public_html/dyws/stripe-editor.js','public_html/dyws/settings.js','public_html/platform/settings.js']:raise SystemExit('Private Stripe plugin must not be tracked in the kit: '+name)
   path=root/name
   if path.is_symlink():raise SystemExit('Refusing source symlink: '+name)

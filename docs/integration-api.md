@@ -179,3 +179,7 @@ export reports or execute key commands. Summary still requires a privately
 issued scoped integration key and its ordinary rate limits. On a host that
 rejects native QUERY before PHP, also set `integration_query_enabled: false`
 so discovery chooses POST rather than advertising an unusable transport.
+
+## Separately installed private AI Connect Pro
+
+AI Connect is a separate proprietary Pro plugin, excluded from this framework and public install ZIP. Its own owner settings manage a different set of machine keys for scoped orders, appointments, approved changes and portable exports. The public report API described above keeps its existing contract and keys. Installing or using this public API does not install the private connector or grant its permissions. AI Connect requires explicit trusted Pro configuration and denies public demo access. External AI, calendar and email connections are configured separately by the owner.
