@@ -55,11 +55,9 @@ final class Store {
  public function query(string $sql,array $args=[]):array{$s=$this->db->prepare($sql);$s->execute($args);return $s->fetchAll();}
  public function execute(string $sql,array $args=[]):void{$s=$this->db->prepare($sql);$s->execute($args);}
  public static function formatPhone(string $value):string {
-  $digits=preg_replace('/\D/','',$value);$prefix='';
-  if(strlen($digits)===11&&$digits[0]==='1'){$prefix='1 ';$digits=substr($digits,1);}
-  elseif(str_starts_with($value,'+'))return $value;
-  if(strlen($digits)!==10)return $value;
-  return $prefix.'('.substr($digits,0,3).') '.substr($digits,3,3).'-'.substr($digits,6);
+  $value=trim($value);
+  if(!preg_match('/^(?:\+?1[ .-]*)?\(?([0-9]{3})\)?[ .-]*([0-9]{3})[ .-]*([0-9]{4})(?:\s*(?:ext\.?|x|#)\s*([0-9]+))?$/iD',$value,$parts))return $value;
+  return '('.$parts[1].') '.$parts[2].'-'.$parts[3].(isset($parts[4])?' ext. '.$parts[4]:'');
  }
  public static function text($value,int $max,bool $required=true):string {if(!is_string($value)||strlen(trim($value))>$max||($required&&trim($value)===''))throw new ApiError('Check the required fields.');return trim($value);}
  public static function email(mixed $value,bool $required=false):string {

@@ -1,3 +1,4 @@
+import {formatPhone} from './phone-input.js';
 import {isOnlinePayment,paymentChoiceLabel} from './payment-choice.js?v=benefits-20261028';
 import {fulfillmentHTML} from './fulfillment.js';
 import {locationPolicy} from './business-policy.js';
@@ -5,7 +6,6 @@ import {splitAddress} from './address-lines.js';
 import {captureCheckout} from './checkout-draft.js?v=benefits-20261028';
 import {createConfirmationCountdown} from './confirmation-countdown.js';
 const escapeHTML = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const formatPhone = value => {const phone=String(value??'');const digits=phone.replace(/\D/g,'').replace(/^1(?=\d{10}$)/,'');return digits.length===10?`(${digits.slice(0,3)}) ${digits.slice(3,6)}-${digits.slice(6)}`:phone;};
 export function showOrderReview({order,form,content}){
     this.cancelReview();form.hidden=true;
     const review=document.createElement('section');this.reviewPanel=review;review.className='dyws-final-review';review.tabIndex=-1;review.setAttribute('aria-label','Order review');review.setAttribute('aria-describedby','dyws-review-notice');

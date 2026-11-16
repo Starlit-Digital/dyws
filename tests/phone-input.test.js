@@ -4,8 +4,10 @@ import {formatPhoneInput,formatPhoneField} from '../public_html/dyws/phone-input
 test('checkout phone formats partial typing and pasted local numbers',()=>{
  assert.equal(formatPhoneInput('780555014'),'(780) 555-014');
  assert.equal(formatPhoneInput('7805550142'),'(780) 555-0142');
- assert.equal(formatPhoneInput('+1 7805550142'),'1 (780) 555-0142');
+ assert.equal(formatPhoneInput('+1 7805550142'),'(780) 555-0142');
  assert.equal(formatPhoneInput('+44 2071234567'),'+44 2071234567');
+ assert.equal(formatPhoneInput('+1 (780) 555-0142 x123'),'(780) 555-0142 ext. 123');
+ assert.equal(formatPhoneInput('+44 20 7123 4567 ext. 3'),'+44 20 7123 4567 ext. 3');
  assert.equal(formatPhoneInput(''),'');
 });
 test('delegated phone input retains position when editing in the middle',()=>{

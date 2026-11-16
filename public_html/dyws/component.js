@@ -1,3 +1,4 @@
+import {formatPhone} from './phone-input.js';
 import {confirmInteraction} from './confirmed-interactions.js?v=20261031-subtle2';
 import {mountCartDeals} from './cart-deals.js?v=cart-deals-final-20261028';
 import {readCatalog} from './catalog-data.js';
@@ -7,7 +8,6 @@ import {captureCheckout} from './checkout-draft.js?v=benefits-20261028';
 import {mountCheckout} from './checkout.js?v=benefits-20261028';
 import {showOrderReview,sendReviewedOrder} from './order-review.js?v=benefits-20261028';
 const escapeHTML = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const formatPhone = value => {const phone=String(value??'');const digits=phone.replace(/\D/g,'').replace(/^1(?=\d{10}$)/,'');return digits.length===10?`(${digits.slice(0,3)}) ${digits.slice(3,6)}-${digits.slice(6)}`:phone;};
 export class DYWSOrdering extends HTMLElement {
   constructor(){super();this.attachShadow({mode:'open'});this.lines=[];this.busy=false;}
   async connectedCallback(){

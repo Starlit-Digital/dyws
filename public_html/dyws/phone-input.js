@@ -1,8 +1,18 @@
+const completePhone = /^(?:\+?1[ .-]*)?\(?([0-9]{3})\)?[ .-]*([0-9]{3})[ .-]*([0-9]{4})(?:\s*(?:ext\.?|x|#)\s*([0-9]+))?$/i;
+
+export function formatPhone(value){
+ const text=String(value??'').trim();
+ const parts=completePhone.exec(text);
+ return parts?'('+parts[1]+') '+parts[2]+'-'+parts[3]+(parts[4]?' ext. '+parts[4]:''):text;
+}
+
 export function formatPhoneInput(value){
- const text=String(value??''),digits=text.replace(/\D/g,'');
+ const text=String(value??'');
+ if(completePhone.test(text.trim()))return formatPhone(text);
+ const digits=text.replace(/\D/g,'');
  if(!digits||digits.length>11||(digits.length===11&&digits[0]!=='1')||(/^\+/.test(text)&&digits[0]!=='1'))return text;
- const prefix=digits.length===11?'1 ':'';
- const local=digits.length===11?digits.slice(1):digits;
+ const prefix=/^\+1(?:\s|$)/.test(text)?'+1 ':'';
+ const local=prefix?digits.slice(1):digits;
  if(local.length<=3)return prefix+'('+local;
  if(local.length<=6)return prefix+'('+local.slice(0,3)+') '+local.slice(3);
  return prefix+'('+local.slice(0,3)+') '+local.slice(3,6)+'-'+local.slice(6);
