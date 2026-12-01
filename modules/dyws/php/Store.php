@@ -3,6 +3,8 @@ declare(strict_types=1);
 namespace dyws;
 use PDO;
 require_once __DIR__.'/DeliveryRuns.php';
+require_once __DIR__.'/MariaDb.php';
+require_once __DIR__.'/PaymentTrace.php';
 require_once __DIR__.'/Catalog.php';
 require_once __DIR__.'/Tips.php';
 require_once __DIR__.'/Fulfillment.php';
@@ -14,8 +16,9 @@ final class ApiError extends RuntimeException {public function __construct(strin
 final class Store {
  private int $transactionDepth=0;
  public PDO $db; private array $catalog; public string $tenant; public ?Plugins $plugins=null;private ?Plugins $businessRuntime=null;private string $databasePath;
- public function __construct(string $path,array $catalog,string $tenant='dyws-diner',private string $timeZone='America/Edmonton',private bool $acceptingOrders=true) {
+ public function __construct(string $path,array $catalog,string $tenant='dyws-diner',private string $timeZone='America/Edmonton',private bool $acceptingOrders=true,?array $mariaDb=null) {
   if(strlen($GLOBALS['dyws_config']['tracking_secret']??'')<32)throw new RuntimeException('Tracking secret must be configured.');$this->catalog=$catalog;$this->tenant=$tenant;$this->databasePath=$path;
+  if($mariaDb!==null){$this->db=MariaDb::connect($mariaDb);return;}
   $this->db=new PDO('sqlite:'.$path,null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
   $this->db->exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
   // Rename the old provider tables atomically before creating the neutral ledger schema.
@@ -44,16 +47,53 @@ final class Store {
   $config=array_replace($GLOBALS['dyws_config']??[],['database'=>$this->databasePath,'tenant'=>$this->tenant]);
   return $this->businessRuntime??=new Plugins($config,$config['plugins_path']??null,$this);
  }
+ public function privateDirectory():string{return dirname($this->databasePath);}
+ public function usesMariaDb():bool{return $this->db->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql';}
+ public function tableExists(string $table):bool {
+  $sql=$this->usesMariaDb()
+   ?'SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=?'
+   :"SELECT 1 FROM sqlite_master WHERE type='table' AND name=?";
+  return (bool)$this->query($sql,[$table]);
+ }
+ public function sqliteSchema(string $sql):void{if(!$this->usesMariaDb())$this->db->exec($sql);}
  public function businessContext():array{return ['catalog'=>$this->catalog,'timeZone'=>$this->timeZone];}
  public function transaction(callable $fn){
   $depth=$this->transactionDepth;$savepoint='dyws_tx_'.$depth;
-  $this->db->exec($depth?'SAVEPOINT '.$savepoint:'BEGIN IMMEDIATE');$this->transactionDepth++;
+  $mariaDb=$this->usesMariaDb();
+  if($depth)$this->db->exec('SAVEPOINT '.$savepoint);
+  elseif($mariaDb)MariaDb::beginWrite($this->db);
+  else $this->db->exec('BEGIN IMMEDIATE');
+  $this->transactionDepth++;
   try{$r=$fn();$this->db->exec($depth?'RELEASE SAVEPOINT '.$savepoint:'COMMIT');return $r;}
-  catch(\Throwable $e){if($depth){$this->db->exec('ROLLBACK TO SAVEPOINT '.$savepoint);$this->db->exec('RELEASE SAVEPOINT '.$savepoint);}else $this->db->exec('ROLLBACK');throw $e;}
+  catch(\Throwable $e){
+   if(!$mariaDb||$this->db->inTransaction()){
+    if($depth){$this->db->exec('ROLLBACK TO SAVEPOINT '.$savepoint);$this->db->exec('RELEASE SAVEPOINT '.$savepoint);}
+    else $this->db->exec('ROLLBACK');
+   }
+   throw $e;
+  }
   finally{$this->transactionDepth--;}
  }
- public function query(string $sql,array $args=[]):array{$s=$this->db->prepare($sql);$s->execute($args);return $s->fetchAll();}
- public function execute(string $sql,array $args=[]):void{$s=$this->db->prepare($sql);$s->execute($args);}
+ private function statement(string $sql,array $args):\PDOStatement {
+  $mariaDb=$this->usesMariaDb();
+  $statement=$this->db->prepare($mariaDb?MariaDb::statement($sql):$sql);
+  if($mariaDb){
+   foreach($args as $index=>$value){
+    $type=match(true){$value===null=>PDO::PARAM_NULL,is_int($value)=>PDO::PARAM_INT,is_bool($value)=>PDO::PARAM_BOOL,default=>PDO::PARAM_STR};
+    $statement->bindValue(is_int($index)?$index+1:$index,$value,$type);
+   }
+   $statement->execute();
+  }else $statement->execute($args);
+  return $statement;
+ }
+ public function query(string $sql,array $args=[]):array{return $this->statement($sql,$args)->fetchAll();}
+ public function execute(string $sql,array $args=[]):int {
+  try{return $this->statement($sql,$args)->rowCount();}
+  catch(\PDOException $e){
+   if(!$this->usesMariaDb()||!str_starts_with($sql,'INSERT OR IGNORE INTO ')||($e->errorInfo[1]??null)!==1062)throw $e;
+   return 0;
+  }
+ }
  public static function formatPhone(string $value):string {
   $value=trim($value);
   if(!preg_match('/^(?:\+?1[ .-]*)?\(?([0-9]{3})\)?[ .-]*([0-9]{3})[ .-]*([0-9]{4})(?:\s*(?:ext\.?|x|#)\s*([0-9]+))?$/iD',$value,$parts))return $value;
@@ -243,7 +283,7 @@ final class Store {
  }
  private function trackingDriver(array $order):?array {
   if($order['fulfillment']!=='delivery'||!$order['driver_id']||$order['status']==='cancelled')return null;
-  if(!$this->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='drivers'"))return null;
+  if(!$this->tableExists('drivers'))return null;
   return $this->query('SELECT name,vehicle_type AS vehicleType,vehicle_color AS vehicleColor,profile_icon AS profileIcon FROM drivers WHERE tenant=? AND id=?',[$this->tenant,$order['driver_id']])[0]??null;
  }
  public function tracking(string $id,string $token):array{$rows=$this->query('SELECT * FROM orders WHERE tenant=? AND id=? AND tracking_hash=? AND tracking_expires>?',[$this->tenant,$id,hash('sha256',$token),time()]);if(!$rows)throw new ApiError('Tracking link is unavailable or expired.',404);$o=$rows[0];$location=null;if($o['status']==='out_for_delivery'){$locations=$this->query('SELECT latitude,longitude,accuracy,recorded_at FROM locations WHERE tenant=? AND order_id=? AND recorded_at>?',[$this->tenant,$id,time()-900]);$location=$locations[0]??null;}
@@ -254,6 +294,7 @@ final class Store {
  public function driverTips(string $driver,?int $now=null):array{return DriverTips::summary($this,$driver,$this->timeZone,$now);}
  public function reports(int $from,int $to):array{
   $o=$this->query('SELECT count(*) AS orderCount,coalesce(sum(total),0) AS orderedValue,coalesce(sum(tip),0) AS orderedTips,coalesce(sum(CASE WHEN status NOT IN (\'completed\',\'delivered\',\'cancelled\') THEN 1 ELSE 0 END),0) AS activeOrders,coalesce(sum(CASE WHEN status=\'cancelled\' THEN 1 ELSE 0 END),0) AS cancelledOrders FROM orders WHERE tenant=? AND created_at>=? AND created_at<?',[$this->tenant,$from,$to])[0];
+  $o=array_map('intval',$o);
   $ledger=$this->query('SELECT p.kind,p.amount,o.subtotal,o.tax,o.delivery_fee,o.tip FROM payments p JOIN orders o ON p.order_id=o.id AND p.tenant=o.tenant WHERE p.tenant=? AND p.created_at>=? AND p.created_at<? AND NOT (p.kind=\'refund\' AND EXISTS (SELECT 1 FROM payment_refund_deltas d WHERE d.tenant=p.tenant AND d.order_id=p.order_id))',[$this->tenant,$from,$to]);
   $ledger=array_merge($ledger,$this->query("SELECT 'refund' AS kind,p.amount,p.subtotal,p.tax,p.delivery_fee,p.tip FROM payment_refund_deltas p JOIN orders o ON p.order_id=o.id AND p.tenant=o.tenant WHERE p.tenant=? AND p.created_at>=? AND p.created_at<?",[$this->tenant,$from,$to]));$o+=['captured'=>0,'refunded'=>0,'netCollected'=>0,'netSales'=>0,'netTax'=>0,'netDeliveryFees'=>0,'capturedTips'=>0,'refundedTips'=>0,'netTips'=>0];foreach($ledger as $p){$sign=$p['kind']==='capture'?1:-1;$o[$p['kind']==='capture'?'captured':'refunded']+=(int)$p['amount'];$o['netCollected']+=$sign*(int)$p['amount'];$parts=Tips::allocate($p,(int)$p['amount']);$o['netSales']+=$sign*$parts['subtotal'];$o['netDeliveryFees']+=$sign*$parts['delivery_fee'];$o['netTax']+=$sign*$parts['tax'];$o[$p['kind']==='capture'?'capturedTips':'refundedTips']+=$parts['tip'];$o['netTips']+=$sign*$parts['tip'];}
   $o['averageOrderValue']=$o['orderCount']?(int)round($o['orderedValue']/$o['orderCount']):0;
@@ -261,7 +302,7 @@ final class Store {
   $items=[];foreach($this->query('SELECT lines_json FROM orders WHERE tenant=? AND created_at>=? AND created_at<? AND status<>\'cancelled\'',[$this->tenant,$from,$to])as $r)foreach(json_decode($r['lines_json'],true)as $l){$k=$l['id'].':'.$l['variant'];if(!isset($items[$k]))$items[$k]=['name'=>$l['name'],'option'=>$l['option'],'quantity'=>0,'orderedSubtotal'=>0];$items[$k]['quantity']+=$l['quantity'];$items[$k]['orderedSubtotal']+=($l['quantity']*$l['price']-($l['discount']??0));}usort($items,fn($a,$b)=>$b['quantity']<=>$a['quantity']);$o['topItems']=array_slice($items,0,10);
   $o['byFulfillment']=$this->query('SELECT fulfillment,count(*) AS count FROM orders WHERE tenant=? AND created_at>=? AND created_at<? GROUP BY fulfillment',[$this->tenant,$from,$to]);
   $o['averagePreparationSeconds']=null;$o['averageDeliverySeconds']=null;
-  foreach(['averagePreparationSeconds'=>['accepted','ready'],'averageDeliverySeconds'=>['out_for_delivery','delivered']] as $metric=>$pair){$rows=$this->query('SELECT avg(e2.created_at-e1.created_at) AS duration FROM events e1 JOIN events e2 ON e1.order_id=e2.order_id AND e1.tenant=e2.tenant JOIN orders ord ON ord.id=e1.order_id AND ord.tenant=e1.tenant WHERE e1.tenant=? AND e1.status=? AND e2.status=? AND ord.created_at>=? AND ord.created_at<?',[$this->tenant,$pair[0],$pair[1],$from,$to]);if($rows[0]['duration']!==null)$o[$metric]=(int)round($rows[0]['duration']);}
+  foreach(['averagePreparationSeconds'=>['accepted','ready'],'averageDeliverySeconds'=>['out_for_delivery','delivered']] as $metric=>$pair){$rows=$this->query('SELECT avg(e2.created_at-e1.created_at) AS duration FROM events e1 JOIN events e2 ON e1.order_id=e2.order_id AND e1.tenant=e2.tenant JOIN orders ord ON ord.id=e1.order_id AND ord.tenant=e1.tenant WHERE e1.tenant=? AND e1.status=? AND e2.status=? AND ord.created_at>=? AND ord.created_at<?',[$this->tenant,$pair[0],$pair[1],$from,$to]);if($rows[0]['duration']!==null)$o[$metric]=(int)round((float)$rows[0]['duration']);}
   $o['from']=$from;$o['to']=$to;$o['currency']=$this->catalog['currency'];$o['demo']=true;return $o;
  }
 }

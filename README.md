@@ -93,7 +93,7 @@ For a merchant installation, clone the repository and run `composer install --no
 
 A kit ZIP built from the current source is a convenience for uploading to hosting without Composer. It contains the public framework and its dependencies, excluding Stripe. Earlier GitHub release downloads predate this separation and may include the historical sandbox plugin. Use the current source or build a current kit; preserved historical downloads are not the current distribution.
 
-Requirements: PHP 8.1 or newer, PDO SQLite, OpenSSL, curl, mbstring, and a writable private storage directory. See [INSTALL.md](INSTALL.md) for shared hosting, permissions, upgrades, and recovery precautions.
+Requirements: PHP 8.1 or newer, PDO SQLite for default setup, OpenSSL, curl, mbstring, and a writable private storage directory. See [INSTALL.md](INSTALL.md) for shared hosting, permissions, upgrades, and recovery precautions.
 
 For a local developer demo:
 
@@ -205,7 +205,7 @@ Native PHP `#[Provides(...)]` attributes describe plugin features. Page `#[Requi
 
 | Area | Implementation |
 | --- | --- |
-| Persistence | SQLite stores orders, line items, events, payment records, accounts, sessions and active location records. Private JSON stores the catalog, site configuration and plugin settings. |
+| Persistence | SQLite stores orders, line items, events, payment records, accounts, sessions and active location records by default. MariaDB is optional. See [installation and migration](INSTALL.md). Private JSON stores the catalog, site configuration and plugin settings. |
 | Access | Tenant scoped APIs, manager and driver roles, assignment checks, private customer tracking tokens, password hashes, session revocation, login rate limits and CSRF protected browser sign in. |
 | Payments | Manual test capture and full refund records, plus interfaces for separately installed payment plugins. Browser redirects never confirm provider payments. |
 | Time | UTC timestamps internally; an administrator selected timezone for local display and reporting boundaries. |

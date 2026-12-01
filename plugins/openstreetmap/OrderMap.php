@@ -50,7 +50,15 @@ final class OrderMap {
  public function geocodeNext(array $query):array {
   [$scope,$rows,$cache]=$this->snapshot($query);if(!$this->geocoderReady())throw new ApiError('Enable and configure your own Nominatim service first. Demo mode never sends addresses.',503);$points=$this->businessPoints();
   foreach($rows as $row){$meta=$row['_geo'];if($meta['address']===''||isset($cache[$meta['hash']])||($row['fulfillment']==='pickup'&&isset($points[$meta['locationId']])))continue;
-   $lease=bin2hex(random_bytes(8));$claim=$this->store->db->prepare('INSERT INTO osm_geocode_leases VALUES(?,?,?,?) ON CONFLICT(tenant,address_hash) DO UPDATE SET token=excluded.token,expires_at=excluded.expires_at WHERE osm_geocode_leases.expires_at<?');$claim->execute([$this->store->tenant,$meta['hash'],$lease,time()+30,time()]);if($claim->rowCount()===0)continue;
+   $lease=bin2hex(random_bytes(8));
+   $claimed=$this->store->transaction(function()use($meta,$lease):bool{
+    $now=time();$args=[$this->store->tenant,$meta['hash']];
+    $current=$this->store->query('SELECT expires_at FROM osm_geocode_leases WHERE tenant=? AND address_hash=?',$args);
+    if($current&&(int)$current[0]['expires_at']>=$now)return false;
+    $this->store->execute('INSERT INTO osm_geocode_leases VALUES(?,?,?,?) ON CONFLICT(tenant,address_hash) DO UPDATE SET token=excluded.token,expires_at=excluded.expires_at',[...$args,$lease,$now+30]);
+    return true;
+   });
+   if(!$claimed)continue;
    try{
    $point=is_callable($this->geocoder)?($this->geocoder)($meta['address']):(new \dyws\Plugins\Nominatim\AddressLookup($this->config))->geocodeForMap($meta['address']);
    if($point!==null&&(!isset($point['latitude'],$point['longitude'])||!is_numeric($point['latitude'])||!is_numeric($point['longitude'])||!is_finite((float)$point['latitude'])||!is_finite((float)$point['longitude'])||abs((float)$point['latitude'])>90||abs((float)$point['longitude'])>180))throw new ApiError('The address service returned invalid coordinates.',503);

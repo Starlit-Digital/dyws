@@ -8,8 +8,8 @@ final class PdfArchive {
  private string $directory;
  public function __construct(private Store $store,array $config) {
   $this->directory=dirname($config['database']).'/report-archive/'.hash('sha256',$store->tenant);
-  $store->db->exec('CREATE TABLE IF NOT EXISTS report_pdf_archive (tenant TEXT NOT NULL,id TEXT NOT NULL,reference TEXT NOT NULL,created_at TEXT NOT NULL,name TEXT NOT NULL,target TEXT NOT NULL,date_from TEXT NOT NULL,date_to TEXT NOT NULL,currency TEXT NOT NULL,fulfillment TEXT NOT NULL,snapshot TEXT NOT NULL,sha256 TEXT NOT NULL,bytes INTEGER NOT NULL,PRIMARY KEY(tenant,id))');
-  $store->db->exec('CREATE INDEX IF NOT EXISTS report_pdf_archive_search ON report_pdf_archive(tenant,date_from,date_to,target,currency,fulfillment)');
+  $store->sqliteSchema('CREATE TABLE IF NOT EXISTS report_pdf_archive (tenant TEXT NOT NULL,id TEXT NOT NULL,reference TEXT NOT NULL,created_at TEXT NOT NULL,name TEXT NOT NULL,target TEXT NOT NULL,date_from TEXT NOT NULL,date_to TEXT NOT NULL,currency TEXT NOT NULL,fulfillment TEXT NOT NULL,snapshot TEXT NOT NULL,sha256 TEXT NOT NULL,bytes INTEGER NOT NULL,PRIMARY KEY(tenant,id))');
+  $store->sqliteSchema('CREATE INDEX IF NOT EXISTS report_pdf_archive_search ON report_pdf_archive(tenant,date_from,date_to,target,currency,fulfillment)');
  }
  public function save(array $file,array $data,array $sections,string $target):array {
   if($file['type']!=='application/pdf')return $file;
@@ -27,9 +27,16 @@ final class PdfArchive {
   $where=['tenant=?'];$args=[$this->store->tenant];
   foreach(['target','currency','fulfillment'] as $key)if(isset($query[$key])&&is_string($query[$key])&&$query[$key]!==''){$where[]=$key.'=?';$args[]=substr($query[$key],0,80);}
   foreach(['from'=>'date_from','to'=>'date_to'] as $key=>$column)if(!empty($query[$key])){if(!is_string($query[$key])||!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$query[$key]))throw new ApiError('Use YYYY-MM-DD dates.');$where[]=$column.'=?';$args[]=$query[$key];}
-  if(isset($query['q'])&&is_string($query['q'])&&trim($query['q'])!==''){$where[]="(reference LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\' OR snapshot LIKE ? ESCAPE '\\')";$term='%'.strtr(substr(trim($query['q']),0,160),['\\'=>'\\\\','%'=>'\\%','_'=>'\\_']).'%';array_push($args,$term,$term,$term);}
+  if(isset($query['q'])&&is_string($query['q'])&&trim($query['q'])!==''){
+   $where[]="(lower(reference) LIKE ? ESCAPE '!' OR lower(name) LIKE ? ESCAPE '!' OR lower(snapshot) LIKE ? ESCAPE '!')";
+   $term='%'.strtr(strtolower(substr(trim($query['q']),0,160)),['!'=>'!!','%'=>'!%','_'=>'!_']).'%';
+   array_push($args,$term,$term,$term);
+  }
   $where=implode(' AND ',$where);$offset=max(0,min(100000,(int)($query['offset']??0)));$total=(int)$this->store->query('SELECT COUNT(*) AS n FROM report_pdf_archive WHERE '.$where,$args)[0]['n'];
-  $rows=$this->store->query('SELECT id,reference,created_at,name,target,date_from,date_to,currency,fulfillment,snapshot,sha256,bytes FROM report_pdf_archive WHERE '.$where.' ORDER BY datetime(created_at) DESC,id DESC LIMIT 25 OFFSET '.$offset,$args);
+  $chronology=$this->store->usesMariaDb()
+   ?"CONVERT_TZ(REPLACE(LEFT(created_at,19),'T',' '),IF(RIGHT(created_at,1)='Z','+00:00',RIGHT(created_at,6)),'+00:00')"
+   :'datetime(created_at)';
+  $rows=$this->store->query('SELECT id,reference,created_at,name,target,date_from,date_to,currency,fulfillment,snapshot,sha256,bytes FROM report_pdf_archive WHERE '.$where.' ORDER BY '.$chronology.' DESC,id DESC LIMIT 25 OFFSET '.$offset,$args);
   foreach($rows as &$row){$row['settings']=json_decode($row['snapshot'],true);unset($row['snapshot']);}unset($row);
   return ['items'=>$rows,'total'=>$total,'offset'=>$offset,'limit'=>25];
  }

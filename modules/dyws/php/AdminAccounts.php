@@ -2,8 +2,9 @@
 declare(strict_types=1);
 namespace dyws;
 require_once __DIR__.'/Entitlements.php';
+require_once __DIR__.'/MariaDb.php';
 
-/** SQLite accounts, with a one-time import of legacy private JSON credentials. */
+/** Database accounts, with a one-time import of legacy private JSON credentials. */
 final class AdminAccounts {
  public const PROFILE_ICONS=['car','suv','pickup','van','motorcycle','bicycle'];
  public const VEHICLE_COLORS=['Black','Charcoal','Grey','Silver','White','Pearl','Ivory','Cream','Beige','Tan','Champagne','Gold','Bronze','Brown','Copper','Red','Burgundy','Maroon','Orange','Yellow','Lime','Green','Dark green','Teal','Turquoise','Blue','Navy','Sky blue','Purple','Lavender','Pink','Rose'];
@@ -12,13 +13,24 @@ final class AdminAccounts {
  public function __construct(private array $config){$this->path=dirname($config['database']).'/accounts-'.substr(hash('sha256',$config['tenant']),0,16).'.json';}
  private function database():\PDO {
   if($this->db)return $this->db;
-  $db=new \PDO('sqlite:'.$this->config['database'],null,null,[\PDO::ATTR_ERRMODE=>\PDO::ERRMODE_EXCEPTION,\PDO::ATTR_DEFAULT_FETCH_MODE=>\PDO::FETCH_ASSOC]);
-  $db->exec('PRAGMA busy_timeout=5000');$db->exec(file_get_contents(__DIR__.'/accounts.sql'));
-  $db->exec('BEGIN IMMEDIATE');
+  $mariaDb=MariaDb::options($this->config);
+  if($mariaDb!==null){
+   $db=MariaDb::connect($mariaDb);
+   $check=$db->prepare('SELECT 1 FROM account_migrations WHERE tenant=?');
+   $check->execute([$this->config['tenant']]);
+   if($check->fetchColumn())return $this->db=$db;
+   MariaDb::beginWrite($db);
+  }else{
+   $db=new \PDO('sqlite:'.$this->config['database'],null,null,[\PDO::ATTR_ERRMODE=>\PDO::ERRMODE_EXCEPTION,\PDO::ATTR_DEFAULT_FETCH_MODE=>\PDO::FETCH_ASSOC]);
+   $db->exec('PRAGMA busy_timeout=5000');$db->exec(file_get_contents(__DIR__.'/accounts.sql'));
+   $db->exec('BEGIN IMMEDIATE');
+  }
   try{
-   $columns=array_column($db->query('PRAGMA table_info(drivers)')->fetchAll(),'name');
-   if(!in_array('profile_icon',$columns,true))$db->exec("ALTER TABLE drivers ADD COLUMN profile_icon TEXT NOT NULL DEFAULT 'car'");
-   foreach(['vehicle_type','vehicle_color'] as $column)if(!in_array($column,$columns,true))$db->exec("ALTER TABLE drivers ADD COLUMN $column TEXT NOT NULL DEFAULT ''");
+   if($mariaDb===null){
+    $columns=array_column($db->query('PRAGMA table_info(drivers)')->fetchAll(),'name');
+    if(!in_array('profile_icon',$columns,true))$db->exec("ALTER TABLE drivers ADD COLUMN profile_icon TEXT NOT NULL DEFAULT 'car'");
+    foreach(['vehicle_type','vehicle_color'] as $column)if(!in_array($column,$columns,true))$db->exec("ALTER TABLE drivers ADD COLUMN $column TEXT NOT NULL DEFAULT ''");
+   }
    $check=$db->prepare('SELECT 1 FROM account_migrations WHERE tenant=?');$check->execute([$this->config['tenant']]);
    if(!$check->fetchColumn()){
     $saved=is_file($this->path)?json_decode(file_get_contents($this->path),true,64,JSON_THROW_ON_ERROR):[];
@@ -26,12 +38,13 @@ final class AdminAccounts {
     $insert=$db->prepare('INSERT INTO drivers(tenant,id,name,password_hash,active) VALUES(?,?,?,?,?)');
     foreach($drivers as $id=>$driver)$insert->execute([$this->config['tenant'],$id,$driver['name'],$driver['password_hash'],($driver['active']??true)?1:0]);
     $hash=$saved['manager_password_hash']??$this->config['manager_password_hash']??null;
+    if($mariaDb!==null&&(!is_string($hash)||password_get_info($hash)['algo']===null))throw new ApiError('Set the initial administrator password hash in the private configuration.',503);
     if($hash){$insert=$db->prepare('INSERT INTO admin_credentials(tenant,password_hash) VALUES(?,?)');$insert->execute([$this->config['tenant'],$hash]);}
     $insert=$db->prepare('INSERT INTO account_migrations(tenant,completed_at) VALUES(?,?)');$insert->execute([$this->config['tenant'],time()]);
    }
    $db->exec('COMMIT');
-  }catch(\Throwable $e){$db->exec('ROLLBACK');throw $e;}
-  chmod($this->config['database'],0600);
+  }catch(\Throwable $e){if($mariaDb===null||$db->inTransaction())$db->exec('ROLLBACK');throw $e;}
+  if($mariaDb===null)chmod($this->config['database'],0600);
   return $this->db=$db;
  }
  public function effective():array {

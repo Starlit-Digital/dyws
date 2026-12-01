@@ -5,8 +5,8 @@ namespace dyws;
 /** Manager corrections for demo orders. Payment ledgers and dispatch runs are never rewound. */
 final class StatusHistory {
  public function __construct(private Store $store){
-  $store->db->exec('CREATE TABLE IF NOT EXISTS order_status_history (tenant TEXT NOT NULL,order_id TEXT NOT NULL,states_json TEXT NOT NULL,cursor INTEGER NOT NULL,checkpoint INTEGER NOT NULL,PRIMARY KEY(tenant,order_id),FOREIGN KEY(tenant,order_id) REFERENCES orders(tenant,id))');
-  $store->db->exec('CREATE TABLE IF NOT EXISTS order_status_edits (id INTEGER PRIMARY KEY,tenant TEXT NOT NULL,order_id TEXT NOT NULL,action TEXT NOT NULL,from_status TEXT NOT NULL,to_status TEXT NOT NULL,actor TEXT NOT NULL,created_at INTEGER NOT NULL,FOREIGN KEY(tenant,order_id) REFERENCES orders(tenant,id))');
+  $store->sqliteSchema('CREATE TABLE IF NOT EXISTS order_status_history (tenant TEXT NOT NULL,order_id TEXT NOT NULL,states_json TEXT NOT NULL,cursor INTEGER NOT NULL,checkpoint INTEGER NOT NULL,PRIMARY KEY(tenant,order_id),FOREIGN KEY(tenant,order_id) REFERENCES orders(tenant,id))');
+  $store->sqliteSchema('CREATE TABLE IF NOT EXISTS order_status_edits (id INTEGER PRIMARY KEY,tenant TEXT NOT NULL,order_id TEXT NOT NULL,action TEXT NOT NULL,from_status TEXT NOT NULL,to_status TEXT NOT NULL,actor TEXT NOT NULL,created_at INTEGER NOT NULL,FOREIGN KEY(tenant,order_id) REFERENCES orders(tenant,id))');
  }
  public static function steps(array $order):array {return array_merge(['placed','accepted','preparing','ready'],$order['fulfillment']==='delivery'?['out_for_delivery','delivered']:['completed']);}
  private function snapshot(string $id):array {
@@ -53,7 +53,7 @@ final class StatusHistory {
    if($target!=='out_for_delivery')$this->store->execute('DELETE FROM locations WHERE tenant=? AND order_id=?',[$this->store->tenant,$id]);
    $this->store->event($id,$target,$actor.':status-'.$action);
    $checkpoint=(int)$this->store->query('SELECT max(id) AS n FROM events WHERE tenant=? AND order_id=?',[$this->store->tenant,$id])[0]['n'];
-   $this->store->execute('INSERT INTO order_status_history(tenant,order_id,states_json,cursor,checkpoint) VALUES(?,?,?,?,?) ON CONFLICT(tenant,order_id) DO UPDATE SET states_json=excluded.states_json,cursor=excluded.cursor,checkpoint=excluded.checkpoint',[$this->store->tenant,$id,json_encode($states),$cursor,$checkpoint]);
+   $this->store->execute('INSERT INTO order_status_history(tenant,order_id,states_json,`cursor`,checkpoint) VALUES(?,?,?,?,?) ON CONFLICT(tenant,order_id) DO UPDATE SET states_json=excluded.states_json,`cursor`=excluded.`cursor`,checkpoint=excluded.checkpoint',[$this->store->tenant,$id,json_encode($states),$cursor,$checkpoint]);
    $this->store->execute('INSERT INTO order_status_edits(tenant,order_id,action,from_status,to_status,actor,created_at) VALUES(?,?,?,?,?,?,?)',[$this->store->tenant,$id,$action,$s['o']['status'],$target,$actor,time()]);
    return ['order'=>$this->store->safeOrder($this->store->get($id)),'history'=>$this->summary($id)];
   });

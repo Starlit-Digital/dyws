@@ -92,7 +92,7 @@ final class Deals {
   $result=self::calculate($d,$lines);return $result+['subtotal'=>$subtotal-$result['discount'],'deal'=>['id'=>$d['id'],'claimId'=>$claim,'name'=>$d['name'],'rule'=>self::description($d,$this->catalog['currency'])]];
  }
  public function redeem(string $owner,string $claim,string $order):void {
-  $this->store->execute('UPDATE deal_claims SET used_order_id=?,active=0 WHERE tenant=? AND owner=? AND id=? AND used_order_id IS NULL AND expires_at>?',[$order,$this->store->tenant,$owner,$claim,time()]);if(($this->store->query('SELECT changes() AS n')[0]['n']??0)!==1)throw new ApiError('This deal was already redeemed. Review your order.',409);
+  $changed=$this->store->execute('UPDATE deal_claims SET used_order_id=?,active=0 WHERE tenant=? AND owner=? AND id=? AND used_order_id IS NULL AND expires_at>?',[$order,$this->store->tenant,$owner,$claim,time()]);if($changed!==1)throw new ApiError('This deal was already redeemed. Review your order.',409);
  }
  /** Locked demos have isolated, fictional wallets. This never creates an email account or session. */
  public static function owner(array $config,CustomerAccounts $customers,bool $create=false):?string {

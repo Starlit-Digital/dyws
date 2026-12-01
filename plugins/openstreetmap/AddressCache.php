@@ -4,7 +4,7 @@ namespace dyws\Plugins\OpenStreetMap;
 use dyws\{Store,ApiError};
 /** Tenant scoped persistent cache. Never stores names or contact details. */
 final class AddressCache {
- public function __construct(private Store $store,private array $config){$store->db->exec(file_get_contents(__DIR__.'/schema.sql'));}
+ public function __construct(private Store $store,private array $config){$store->sqliteSchema(file_get_contents(__DIR__.'/schema.sql'));}
  public function key(string $address,string $fulfillment):string {
   if(!in_array($fulfillment,['pickup','delivery'],true))throw new ApiError('Choose a valid location layer.');
   $address=mb_substr(trim(preg_replace('/\s+/u',' ',$address)??''),0,240);

@@ -10,7 +10,7 @@ final class PrinterService {
     ];
     public function __construct(private array $config, private ?Store $store) {
         if (!$store) throw new ApiError('Printer storage is unavailable.',503);
-        $store->db->exec(file_get_contents(__DIR__.'/schema.sql'));
+        $store->sqliteSchema(file_get_contents(__DIR__.'/schema.sql'));
     }
     private function id(string $prefix):string { return $prefix.bin2hex(random_bytes(12)); }
     private function audit(string $printer, string $action, ?string $job=null):void {
@@ -46,7 +46,7 @@ final class PrinterService {
         return $this->store->transaction(function()use($name,$location,$profile){
             if (count($this->store->query('SELECT id FROM printer_devices WHERE tenant=?',[$this->store->tenant]))>=20) throw new ApiError('This pilot supports up to 20 printers.');
             $id=$this->id('PRN-');$code=bin2hex(random_bytes(16));
-            $cursor=(int)$this->store->query('SELECT COALESCE(MAX(id),0) AS cursor FROM events')[0]['cursor'];
+            $cursor=(int)$this->store->query('SELECT COALESCE(MAX(id),0) AS event_cursor FROM events')[0]['event_cursor'];
             $this->store->execute('INSERT INTO printer_devices(tenant,id,name,location_id,profile,created_at,order_cursor,enrollment_hash,enrollment_expires) VALUES(?,?,?,?,?,?,?,?,?)',[$this->store->tenant,$id,$name,$location,$profile,time(),$cursor,hash('sha256',$code),time()+1800]);
             $this->audit($id,'created');
             return ['id'=>$id,'enrollmentCode'=>$code,'expiresIn'=>1800,'apiBase'=>rtrim($this->config['public_base_url'],'/').'/api/'];

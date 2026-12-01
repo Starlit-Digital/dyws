@@ -1,0 +1,24 @@
+.dyws-storage details > summary { cursor: pointer; width: fit-content; padding: .5rem 0; font-weight: 700; }
+.dyws-storage-steps { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; padding-inline-start: 0; list-style-position: inside; margin-block: 1rem 1.75rem; }
+.dyws-storage-steps [aria-current="step"] { font-weight: 750; text-decoration: underline; text-underline-offset: .3em; }
+.dyws-storage h3 { margin-block: 0 .6rem; }
+.dyws-storage p { max-width: 70ch; overflow-wrap: anywhere; }
+.dyws-storage select { display: block; max-width: 100%; margin-block: .35rem 1rem; }
+.dyws-storage-table { max-width: 100%; overflow-x: auto; margin-block: .75rem; }
+.dyws-storage-table table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.dyws-storage-table th, .dyws-storage-table td { padding: .65rem .75rem; border-bottom: 1px solid currentColor; text-align: end; }
+.dyws-storage-table th:first-child { text-align: start; }
+.dyws-storage-table th[scope="row"] { font-weight: 500; overflow-wrap: anywhere; }
+.dyws-storage [data-storage-status]:empty { display: none; }
+.dyws-storage-cell-label { display: none; }
+
+@media (max-width: 42rem) {
+  .dyws-storage-steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dyws-storage-table table, .dyws-storage-table tbody { display: block; }
+  .dyws-storage-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .dyws-storage-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-block: .65rem; border-bottom: 1px solid currentColor; }
+  .dyws-storage-table th, .dyws-storage-table td { text-align: start; border: 0; padding: .4rem .5rem; }
+  .dyws-storage-table th[scope="row"], .dyws-storage-table td[colspan] { grid-column: 1 / -1; }
+  .dyws-storage-table th[scope="row"] { font-weight: 700; }
+  .dyws-storage-cell-label { display: block; font-size: .85em; }
+}

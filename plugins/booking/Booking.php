@@ -3,16 +3,18 @@ declare(strict_types=1);
 namespace dyws\Plugins\Booking;
 use dyws\{Store,ApiError};
 
-/** Services share a named staff or room resource. Reservations serialize in SQLite. */
+/** Services share a named staff or room resource. Reservations serialize through the store. */
 final class Booking {
  public function __construct(private array $config,private Store $store){
-  $store->db->exec("CREATE TABLE IF NOT EXISTS appointments (tenant TEXT NOT NULL,id TEXT NOT NULL,request_key TEXT NOT NULL,fingerprint TEXT NOT NULL,service TEXT NOT NULL,starts_at INTEGER NOT NULL,ends_at INTEGER NOT NULL,customer_json TEXT NOT NULL,token_hash TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN ('confirmed','cancelled','completed')),created_at INTEGER NOT NULL,PRIMARY KEY(tenant,id),UNIQUE(tenant,request_key)); CREATE INDEX IF NOT EXISTS appointments_slots ON appointments(tenant,service,starts_at,ends_at,status)");
-  $columns=array_column($store->query('PRAGMA table_info(appointments)'),'name');
-  foreach(['resource'=>"TEXT NOT NULL DEFAULT 'main'",'service_name'=>"TEXT NOT NULL DEFAULT ''",'time_zone'=>"TEXT NOT NULL DEFAULT ''"] as $name=>$definition)if(!in_array($name,$columns,true))$store->db->exec("ALTER TABLE appointments ADD COLUMN $name $definition");
-  $store->db->exec('CREATE INDEX IF NOT EXISTS appointments_resources ON appointments(tenant,resource,starts_at,ends_at,status)');
+  if (!$store->usesMariaDb()) {
+   $store->db->exec("CREATE TABLE IF NOT EXISTS appointments (tenant TEXT NOT NULL,id TEXT NOT NULL,request_key TEXT NOT NULL,fingerprint TEXT NOT NULL,service TEXT NOT NULL,starts_at INTEGER NOT NULL,ends_at INTEGER NOT NULL,customer_json TEXT NOT NULL,token_hash TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN ('confirmed','cancelled','completed')),created_at INTEGER NOT NULL,PRIMARY KEY(tenant,id),UNIQUE(tenant,request_key)); CREATE INDEX IF NOT EXISTS appointments_slots ON appointments(tenant,service,starts_at,ends_at,status)");
+   $columns=array_column($store->query('PRAGMA table_info(appointments)'),'name');
+   foreach(['resource'=>"TEXT NOT NULL DEFAULT 'main'",'service_name'=>"TEXT NOT NULL DEFAULT ''",'time_zone'=>"TEXT NOT NULL DEFAULT ''"] as $name=>$definition)if(!in_array($name,$columns,true))$store->db->exec("ALTER TABLE appointments ADD COLUMN $name $definition");
+   $store->db->exec('CREATE INDEX IF NOT EXISTS appointments_resources ON appointments(tenant,resource,starts_at,ends_at,status)');
+  }
   if(!empty($config['demo_lockdown']))$store->execute('DELETE FROM appointments WHERE tenant=? AND created_at<?',[$store->tenant,time()-86400]);
  }
- private function settingsPath():string{return dirname($this->config['database']??$this->store->db->query('PRAGMA database_list')->fetch()['file']).'/booking-'.substr(hash('sha256',$this->store->tenant),0,16).'.json';}
+ private function settingsPath():string{return (isset($this->config['database'])?dirname($this->config['database']):$this->store->privateDirectory()).'/booking-'.substr(hash('sha256',$this->store->tenant),0,16).'.json';}
  public function configuration():array{$s=$this->settings();return $s+['revision'=>hash('sha256',json_encode($s,JSON_THROW_ON_ERROR))];}
  public function configure(array $body):array {
   $path=$this->settingsPath();$lock=fopen($path.'.lock','c');if(!$lock)throw new ApiError('Booking settings are busy.',503);

@@ -28,7 +28,7 @@ function dyws_bootstrap(?string $configPath=null):array {
   $catalog=\dyws\Catalog::load($config['catalog']);
  }else $catalog=\dyws\Catalog::validate(['businessName'=>$config['business_name']??'Business','platformName'=>'dyws','currency'=>'CAD','taxBasisPoints'=>0,'deliveryFee'=>0,'categories'=>[]]);
  $settings=(new \dyws\Settings($config))->read();
- $store=new Store($config['database'],$catalog,$config['tenant'],$settings['timeZone'],$settings['acceptingOrders']);
+ $store=new Store($config['database'],$catalog,$config['tenant'],$settings['timeZone'],$settings['acceptingOrders'],\dyws\MariaDb::options($config));
  (new \dyws\GuestDetails($store,$config))->prune();
  if(!empty($config['required_plugins'])){
   $store->plugins=new \dyws\Plugins($config,$config['plugins_path']??null,$store);

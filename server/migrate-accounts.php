@@ -5,6 +5,7 @@ if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
 umask(0077);require_once __DIR__.'/bootstrap.php';
 $path=realpath($argv[1]??dyws_config_path());if(!$path)throw new RuntimeException('Provide an existing private configuration path.');
 $config=json_decode(file_get_contents($path),true,512,JSON_THROW_ON_ERROR);
+if(\dyws\MariaDb::options($config)!==null)throw new RuntimeException('This account migration command requires SQLite.');
 $legacy=dirname($config['database']).'/accounts-'.substr(hash('sha256',$config['tenant']),0,16).'.json';
 $lock=fopen($legacy.'.lock','c');if(!$lock||!flock($lock,LOCK_EX))throw new RuntimeException('Accounts are busy.');
 try{

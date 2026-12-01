@@ -6,8 +6,8 @@ namespace dyws;
 final class OrderArchive {
  private const STATUSES="'placed','accepted','preparing','ready','out_for_delivery','delivered','completed','cancelled'";
  public function __construct(private Store $store){
-  $store->db->exec('CREATE TABLE IF NOT EXISTS order_archives (tenant TEXT NOT NULL,order_id TEXT NOT NULL,role TEXT NOT NULL,subject TEXT NOT NULL,status TEXT NOT NULL,status_event_id INTEGER NOT NULL,created_at INTEGER NOT NULL,PRIMARY KEY(tenant,order_id,role,subject),FOREIGN KEY(tenant,order_id) REFERENCES orders(tenant,id))');
-  $store->db->exec('CREATE TABLE IF NOT EXISTS order_archive_edits (id INTEGER PRIMARY KEY,tenant TEXT NOT NULL,order_id TEXT NOT NULL,role TEXT NOT NULL,subject TEXT NOT NULL,archived INTEGER NOT NULL,created_at INTEGER NOT NULL,FOREIGN KEY(tenant,order_id) REFERENCES orders(tenant,id))');
+  $store->sqliteSchema('CREATE TABLE IF NOT EXISTS order_archives (tenant TEXT NOT NULL,order_id TEXT NOT NULL,role TEXT NOT NULL,subject TEXT NOT NULL,status TEXT NOT NULL,status_event_id INTEGER NOT NULL,created_at INTEGER NOT NULL,PRIMARY KEY(tenant,order_id,role,subject),FOREIGN KEY(tenant,order_id) REFERENCES orders(tenant,id))');
+  $store->sqliteSchema('CREATE TABLE IF NOT EXISTS order_archive_edits (id INTEGER PRIMARY KEY,tenant TEXT NOT NULL,order_id TEXT NOT NULL,role TEXT NOT NULL,subject TEXT NOT NULL,archived INTEGER NOT NULL,created_at INTEGER NOT NULL,FOREIGN KEY(tenant,order_id) REFERENCES orders(tenant,id))');
  }
  /** A later status change automatically returns the order to the ordinary view. Alias o is internal. */
  public static function predicate():string {

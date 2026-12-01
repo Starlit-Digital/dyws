@@ -23,7 +23,7 @@ final class OrderReports {
   $tz=new DateTimeZone($this->timeZone);$start=(new DateTimeImmutable('@'.$from))->setTimezone($tz);$end=(new DateTimeImmutable('@'.$to))->setTimezone($tz);
   $days=(int)$start->diff($end)->format('%a');if($days<1||$days>366)throw new ApiError('Choose a range of at most 366 days.');
   $previousStart=$start->modify('-'.$days.' days')->getTimestamp();
-  // A deferred read transaction gives all panels the same SQLite snapshot without reserving a write lock.
+  // A deferred read transaction gives all panels the same database snapshot without reserving a write lock.
   $own=!$this->store->db->inTransaction();if($own)$this->store->db->beginTransaction();
   try {
    $current=$this->aggregate($from,$to,$currency,$fulfillment);$previous=$this->aggregate($previousStart,$from,$currency,$fulfillment);

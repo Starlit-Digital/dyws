@@ -5,7 +5,9 @@ use dyws\{ApiError,Catalog,Store};
 
 /** Sends only to the business address, using a host configured mail transport. */
 final class ReportEmail {
- public function __construct(private Store $store,private array $config) {}
+ public function __construct(private Store $store,private array $config) {
+  $this->store->sqliteSchema('CREATE TABLE IF NOT EXISTS report_email_requests (tenant TEXT NOT NULL,request_key TEXT NOT NULL,fingerprint TEXT NOT NULL,status TEXT NOT NULL,created_at INTEGER NOT NULL,PRIMARY KEY(tenant,request_key))');
+ }
  public function availability():array {
   $catalog=Catalog::load($this->config['catalog']);$address=$catalog['businessEmail'];$mail=$this->config['report_email']??[];
   $ready=($mail['enabled']??false)===true&&filter_var($mail['from']??'',FILTER_VALIDATE_EMAIL)&&function_exists('mail');
@@ -16,7 +18,6 @@ final class ReportEmail {
   if(!preg_match('/^[a-zA-Z0-9-]{16,80}$/D',$key))throw new ApiError('Provide a valid email request key.');
   $recipient=$availability['recipient'];$from=$this->config['report_email']['from'];
   $fingerprint=hash('sha256',json_encode([$recipient,$selection],JSON_THROW_ON_ERROR));
-  $this->store->db->exec('CREATE TABLE IF NOT EXISTS report_email_requests (tenant TEXT NOT NULL,request_key TEXT NOT NULL,fingerprint TEXT NOT NULL,status TEXT NOT NULL,created_at INTEGER NOT NULL,PRIMARY KEY(tenant,request_key))');
   $fresh=$this->store->transaction(function()use($key,$fingerprint){
    $this->store->execute('DELETE FROM report_email_requests WHERE tenant=? AND created_at<?',[$this->store->tenant,time()-30*86400]);
    $rows=$this->store->query('SELECT fingerprint,status FROM report_email_requests WHERE tenant=? AND request_key=?',[$this->store->tenant,$key]);

@@ -6,7 +6,7 @@ namespace dyws;
 class DeliveryRuns {
  public function __construct(protected Store $store){}
  public function get(string $id,?string $driver=null):array {
-  $s=$this->store;$run=$s->query('SELECT * FROM delivery_runs WHERE tenant=? AND id=?',[$s->tenant,$id])[0]??null;
+  $s=$this->store;$run=$s->query('SELECT tenant,id,driver_id,status,request_key,revision,created_at,updated_at FROM delivery_runs WHERE tenant=? AND id=?',[$s->tenant,$id])[0]??null;
   if(!$run)throw new ApiError('Delivery run not found.',404);
   if($driver!==null&&$run['driver_id']!==$driver)throw new ApiError('This run is not assigned to you.',403);
   $run['stops']=$s->query('SELECT ds.order_id AS orderId,ds.position,o.status,o.customer_name AS customerName,o.address FROM delivery_run_stops ds JOIN orders o ON o.tenant=ds.tenant AND o.id=ds.order_id WHERE ds.tenant=? AND ds.run_id=? ORDER BY ds.position',[$s->tenant,$id]);

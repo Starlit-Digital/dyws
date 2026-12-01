@@ -42,11 +42,66 @@ If the server cannot remove an unexpected file in setup, installation remains lo
 
 ## Storage
 
-- SQLite: orders, order events, payment records, sessions, GPS, drivers and administrator password hashes.
+- SQLite by default, or MariaDB: orders, order events, payment records, sessions, GPS, drivers and administrator password hashes.
 - Private JSON: overall site configuration, business settings, role labels, Google Maps settings, plugin settings and product catalog. Any separately installed payment plugin owns its encrypted credentials.
 - No default credentials, customer data, databases, private configuration or deployment adapters are included in the ZIP.
 
-The new database is `var/orders.sqlite`. All passwords are hashed. JSON orders were not introduced because the existing ordering engine already stores orders transactionally in SQLite.
+Browser setup creates `var/orders.sqlite`. Both backends store password hashes and use transactions for order updates.
+
+## Optional MariaDB setup
+
+Use the command line to initialize a new site with MariaDB 11.8 and PHP's `pdo_mysql` extension. Existing installations continue to use SQLite unless a backend is explicitly configured. This setup starts with an empty site database. To keep records from an existing site, follow the storage migration steps below.
+
+1. Create an empty MariaDB database and a dedicated account. Use a local Unix socket or a loopback TCP connection. The setup account needs table, index, foreign key and trigger creation privileges for this database. After setup, the application account needs SELECT, INSERT, UPDATE and DELETE privileges on it.
+2. Create a writable directory outside the web root and save a private `config.json` there. Use file permissions that allow only the site owner and PHP process access. Use a cryptographically random tracking secret and a PHP `password_hash` of your initial administrator password. This example uses a catalog copied to private storage. Omit `catalog` for a site that does not use one.
+
+   ```json
+   {
+     "database_backend": "mariadb",
+     "database": "/home/example/private/dyws/var/storage.anchor",
+     "mariadb": {
+       "socket": "/run/mysqld/mysqld.sock",
+       "name": "dyws_site",
+       "user": "dyws_site",
+       "password": "REPLACE_WITH_DATABASE_PASSWORD"
+     },
+     "tenant": "example-shop",
+     "tracking_secret": "REPLACE_WITH_A_RANDOM_SECRET_OF_AT_LEAST_32_BYTES",
+     "manager_password_hash": "REPLACE_WITH_PHP_PASSWORD_HASH",
+     "public_base_url": "https://shop.example.com",
+     "catalog": "/home/example/private/dyws/var/catalog.json"
+   }
+   ```
+
+   The `database` path locates private site files. Its parent directory must exist. Leave the anchor file absent. For TCP, use `"host": "127.0.0.1"` and `"port": 3306` in place of `socket`.
+
+3. Run `php server/setup-mariadb.php /absolute/private/var/config.json`. Use the resulting private configuration as the site's `DYWS_CONFIG`, or save it at the default `var/config.json` path. Once setup succeeds, remove `manager_password_hash` from the config and sign in at `/auth/`. Disable public access to `/setup/` for this site.
+
+Back up the InnoDB database with MariaDB's native backup tooling, including triggers. Back up private configuration and files separately. The SQLite account migration and payment snapshot commands apply to SQLite installations. For MariaDB accommodation reconciliation, use a native database backup schedule and leave `payment_backup_dir` unset.
+
+Maintain MariaDB schema changes in `modules/dyws/php/mariadb.sql` alongside the corresponding SQLite changes. Bundled plugins that persist records use the MariaDB schema prepared at setup. Check separately installed plugins for MariaDB compatibility before activation.
+
+## Migrate between SQLite and MariaDB
+
+The command copies the entire source database, including all tenants and bundled plugin tables. It preserves primary keys, password hashes, sessions, tracking records, payment records and business events. It verifies the copied values and foreign keys before committing. A populated destination, an existing SQLite output path or an unmapped source schema stops the copy.
+
+1. Back up the database and private site files. Bring the source schema up to date with the current DYWS code. For older SQLite installations, complete the account migration below before copying. Stop website traffic, scheduled jobs and payment workers for the cutover so writes cannot arrive after the source snapshot.
+2. Make a private copy of the site's configuration for the destination. Keep the tenant, tracking secret, site URL and other site settings. Keep the database and anchor paths under the same private parent to continue using existing catalogs, plugins, settings and report files. If you move to a different directory or host, copy the private files and update their paths. The command copies database records only.
+3. For MariaDB as the destination, create an empty InnoDB database and configure it as described above. Skip the fresh site setup command since it would seed a new administrator. For SQLite as the destination, set `database_backend` to `sqlite`, remove the `mariadb` credentials from that config copy and specify a new absolute database path.
+4. Run the appropriate command.
+
+   ```sh
+   php server/migrate-storage.php /private/sqlite.json /private/mariadb.json
+   php server/migrate-storage.php /private/mariadb.json /private/sqlite.json
+   ```
+
+5. Review the table and row counts, switch `DYWS_CONFIG` to the destination config and test admin access, existing orders and active plugins before reopening the site. Keep the original database and configuration as a rollback point. If the new site has already taken writes, stop it and migrate its current database to a fresh destination before switching back.
+
+If migration fails, the source data stays intact. MariaDB may retain its empty schema, and a failed SQLite copy leaves no database at the requested destination path. Separately installed plugins need compatible destination schemas for their database tables before their records can be transferred.
+
+Administrators can preview this workflow under **Settings → Storage migration**. Set `storage_wizard_peer` in the active private configuration to the absolute path of the alternate private configuration. Keep both configuration files outside the web root. The wizard reads counts and differences from both databases, shows the transfer impact and runs the final checks again on request. A populated destination blocks transfer because no merge policy is configured. The final step provides the server command for an eligible destination.
+
+Run `npm run test:storage` to start an isolated local MariaDB instance and exercise runtime storage, migration in both directions and rollback. The runner requires PHP with `pdo_sqlite` and `pdo_mysql`, plus the MariaDB server and client commands. It uses temporary databases and fictional records.
 
 ## Existing installations
 
